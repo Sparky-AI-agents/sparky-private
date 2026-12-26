@@ -640,7 +640,7 @@ export interface ProviderAdapterTurnInput {
     readonly updatedAt?: string;
     /** Sparky's own words, not an app's: sent with every turn and steer, even when unchanged. */
     readonly everyTurn?: true;
-    /** From the project's shared files: the user's instructions, or notes its agents may have written. */
+    /** From the project's shared files or the user's saved memories: notes, never the user's instructions. */
     readonly project?: "instructions" | "notes";
   }>;
   /** The highest stored turn ordinal of a provider thread in an app thread, or 0. */

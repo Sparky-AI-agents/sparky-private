@@ -24,9 +24,11 @@ import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import * as SparkyMemory from "../memory/SparkyMemory.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 
@@ -109,6 +111,7 @@ export const layer = Layer.effect(
     const path = yield* Path.Path;
     const projects = yield* ProjectStore.ProjectStoreV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const sparkyMemory = yield* SparkyMemory.make;
     const digest = yield* Digest.Digest;
     const locks = yield* KeyedLock.make<string>();
     const delivered = new Map<
@@ -279,37 +282,56 @@ export const layer = Layer.effect(
       ].join("\n");
     });
 
+    const sharedStanding = Effect.fnUntraced(function* (owner: ProjectMemoryOwner) {
+      const directory = directoryOf(owner);
+      const [instructions, notes] = yield* Effect.all([
+        contentsOf(path.join(directory, PROJECT_INSTRUCTIONS_FILE)),
+        contentsOf(path.join(directory, PROJECT_MEMORY_FILE)),
+      ]);
+      const guide =
+        "projectId" in owner
+          ? `Shared project memory, kept as Markdown files in ${directory}. ${PROJECT_MEMORY_FILE} below is the index; read a topic note there, such as decisions.md, when it applies. Record lasting decisions in a topic note and list it in the index. A later copy replaces this one.`
+          : "Shared project memory, copied from the coordinator's environment. Topic notes stay there. Put lasting decisions in your result instead of editing files. A later copy replaces this one.";
+      return [
+        ...entries(
+          "sparky_project_instructions",
+          "instructions",
+          `Standing instructions from the user for every agent on this project. A later copy replaces this one.\n\n${bounded(PROJECT_INSTRUCTIONS_FILE, instructions) || "None."}`,
+        ),
+        ...entries(
+          "sparky_project_memory",
+          "notes",
+          `${guide}\n\n${bounded(PROJECT_MEMORY_FILE, notes) || "The index is empty."}`,
+        ),
+      ];
+    });
+
+    const rememberedContext = Effect.fnUntraced(function* (thread: OrchestrationV2AppThread) {
+      if (!(yield* SparkyMemory.enabled)) return [];
+      const row = yield* projects
+        .get(thread.projectId)
+        .pipe(Effect.orElseSucceed(() => Option.none()));
+      return yield* sparkyMemory.recall(Option.getOrUndefined(row)?.workspaceRoot);
+    });
+
     const turnContext: ProjectMemory["Service"]["turnContext"] = Effect.fn(
       "ProjectMemory.turnContext",
     )(
       function* ({ thread, run, providerThread, message, steering }) {
         const membership = yield* membershipOf(thread);
-        if (membership === null) return [];
-        const { owner, workers } = membership;
-        const directory = directoryOf(owner);
-        const [instructions, memory] = yield* Effect.all([
-          contentsOf(path.join(directory, PROJECT_INSTRUCTIONS_FILE)),
-          contentsOf(path.join(directory, PROJECT_MEMORY_FILE)),
-        ]);
-        const guide =
-          "projectId" in owner
-            ? `Shared project memory, kept as Markdown files in ${directory}. ${PROJECT_MEMORY_FILE} below is the index; read a topic note there, such as decisions.md, when it applies. Record lasting decisions in a topic note and list it in the index. A later copy replaces this one.`
-            : "Shared project memory, copied from the coordinator's environment. Topic notes stay there. Put lasting decisions in your result instead of editing files. A later copy replaces this one.";
+        const remembered = yield* rememberedContext(thread);
+        if (membership === null && remembered.length === 0) return [];
         const standing = [
-          ...entries(
-            "sparky_project_instructions",
-            "instructions",
-            `Standing instructions from the user for every agent on this project. A later copy replaces this one.\n\n${bounded(PROJECT_INSTRUCTIONS_FILE, instructions) || "None."}`,
-          ),
-          ...entries(
-            "sparky_project_memory",
-            "notes",
-            `${guide}\n\n${bounded(PROJECT_MEMORY_FILE, memory) || "The index is empty."}`,
-          ),
+          ...(membership === null ? [] : yield* sharedStanding(membership.owner)),
+          ...remembered,
         ];
         const once =
-          run.contextRollover === true && steering !== true
-            ? entries("sparky_project_handoff", "notes", yield* handoff(thread, run, workers))
+          membership !== null && run.contextRollover === true && steering !== true
+            ? entries(
+                "sparky_project_handoff",
+                "notes",
+                yield* handoff(thread, run, membership.workers),
+              )
             : [];
         if (
           !DRIVERS_WITHOUT_CONTEXT_RECORD.has(providerThread.driver) ||

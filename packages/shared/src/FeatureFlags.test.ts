@@ -23,6 +23,7 @@ it.effect("resolves SPARKY_FEATURE_FLAGS lists", () =>
       assert.deepStrictEqual(yield* FeatureFlags.resolve(list), {
         secretProviders: false,
         homeWidgets: false,
+        memoryAcrossChats: false,
         githubAppClientId: Option.none(),
         ...expected,
       });

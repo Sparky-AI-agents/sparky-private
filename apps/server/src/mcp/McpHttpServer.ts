@@ -86,6 +86,9 @@ import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
+import { MemoryToolkit } from "./toolkits/memory/tools.ts";
+import * as MemoryHandlers from "./toolkits/memory/handlers.ts";
+import * as SparkyMemory from "../memory/SparkyMemory.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
@@ -1606,6 +1609,19 @@ const layerThemeToolkit = servedToolkitRegistration(ThemeToolkit, ThemeHandlers.
 
 const layerProjectRegistration = servedToolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
 
+// Behind the memory_across_chats feature flag, so the default tool list does not change.
+const layerMemoryToolkit = Layer.unwrap(
+  SparkyMemory.enabled.pipe(
+    Effect.map((enabled) =>
+      enabled
+        ? servedToolkitRegistration(MemoryToolkit, MemoryHandlers.layer).pipe(
+            Layer.provide(SparkyMemory.layer),
+          )
+        : Layer.empty,
+    ),
+  ),
+);
+
 // Reports may name any tool this server advertises, read when a report arrives.
 const layerFeedbackToolkit = servedToolkitRegistration(
   FeedbackToolkit,
@@ -1672,6 +1688,7 @@ export const layerTools = Layer.mergeAll(
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
+  layerMemoryToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,

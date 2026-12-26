@@ -1187,6 +1187,14 @@ export function summarizeSparkyToolCalls(
       label = done ? resolve(msg("Worked on a design")) : resolve(msg("Tried to work on a design"));
       break;
     }
+    case "memory-save": {
+      label = done ? resolve(msg("Remembered a fact")) : resolve(msg("Tried to remember a fact"));
+      break;
+    }
+    case "memory-forget": {
+      label = done ? resolve(msg("Forgot a fact")) : resolve(msg("Tried to forget a fact"));
+      break;
+    }
     case "tool-search": {
       const count = selected.length;
       label = done

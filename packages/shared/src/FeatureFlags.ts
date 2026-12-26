@@ -10,12 +10,14 @@ import * as HostProcess from "./HostProcess.ts";
  * One comma-separated list, such as `secret_providers,github_app_client_id=Iv23…`. A bare name
  * turns a flag on. Read once when the server starts; changing it takes a restart.
  */
-const VARIABLE = "SPARKY_FEATURE_FLAGS";
+export const VARIABLE = "SPARKY_FEATURE_FLAGS";
 
 const config = Config.all({
   secretProviders: Config.Boolean("secret_providers").pipe(Config.withDefault(false)),
   /** Agent-made phone Home Screen widgets, which only the unreleased Nitro app can place yet. */
   homeWidgets: Config.Boolean("home_widgets").pipe(Config.withDefault(false)),
+  /** Saved facts follow the user across chats: agents can save and forget them, and new turns get them. */
+  memoryAcrossChats: Config.Boolean("memory_across_chats").pipe(Config.withDefault(false)),
   /** The public client ID of the Sparky for GitHub app; unset turns its sign-in off. */
   githubAppClientId: Config.option(Config.String("github_app_client_id")),
 });
